@@ -1,43 +1,32 @@
-// Shared validation rules for the sign-in and sign-up forms (client + API routes).
-export const MIN_PASSWORD_LENGTH = 6;
+// Shared validation rules for the sign-in and sign-up forms.
+export const MIN_PASSWORD_LENGTH = 8;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export interface AuthFieldErrors {
+  name?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
 }
 
-export function normalizeEmail(value: unknown): string {
-  return typeof value === "string" ? value.trim().toLowerCase() : "";
-}
-
-export function validateEmail(value: unknown): string | undefined {
-  const email = normalizeEmail(value);
+export function validateEmail(value: string): string | undefined {
+  const email = value.trim().toLowerCase();
   if (!email) return "Email is required.";
   if (!EMAIL_PATTERN.test(email)) return "Enter a valid email address.";
   return undefined;
 }
 
-export function validatePassword(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value) return "Password is required.";
-  if (value.length < MIN_PASSWORD_LENGTH) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
-  return undefined;
-}
-
 export function validateSignInInput(input: {
-  email?: unknown;
-  password?: unknown;
+  email: string;
+  password: string;
 }): AuthFieldErrors {
   const fieldErrors: AuthFieldErrors = {};
 
   const emailError = validateEmail(input.email);
   if (emailError) fieldErrors.email = emailError;
 
-  if (typeof input.password !== "string" || !input.password) {
+  if (!input.password) {
     fieldErrors.password = "Password is required.";
   }
 
@@ -45,17 +34,25 @@ export function validateSignInInput(input: {
 }
 
 export function validateSignUpInput(input: {
-  email?: unknown;
-  password?: unknown;
-  confirmPassword?: unknown;
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
 }): AuthFieldErrors {
   const fieldErrors: AuthFieldErrors = {};
+
+  if (!input.name.trim()) {
+    fieldErrors.name = "Full name is required.";
+  }
 
   const emailError = validateEmail(input.email);
   if (emailError) fieldErrors.email = emailError;
 
-  const passwordError = validatePassword(input.password);
-  if (passwordError) fieldErrors.password = passwordError;
+  if (!input.password) {
+    fieldErrors.password = "Password is required.";
+  } else if (input.password.length < MIN_PASSWORD_LENGTH) {
+    fieldErrors.password = `Password must contain at least ${MIN_PASSWORD_LENGTH} characters.`;
+  }
 
   if (!fieldErrors.password && input.confirmPassword !== input.password) {
     fieldErrors.confirmPassword = "Passwords do not match.";

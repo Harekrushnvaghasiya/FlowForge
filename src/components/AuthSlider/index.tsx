@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import SVGIcon from "@/assets/icons/SVGIcon";
 import { signInData, signUpData } from "@/helpers/raw";
 import {
@@ -26,7 +27,6 @@ import {
   Input,
   FieldError,
   FormErrorMessage,
-  FormSuccessMessage,
   ForgotPassword,
   Divider,
   SocialRow,
@@ -119,7 +119,6 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     setSignInFieldErrors({});
     setSignUpError(null);
     setSignUpFieldErrors({});
-    if (isTargetSignUp) setSignUpSuccess(null);
 
     // Update URL smoothly without unmounting the slider or interrupting the CSS animation
     window.history.pushState(null, "", href);
@@ -133,18 +132,17 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   // Sign Up form state
+  const [signUpFullName, setSignUpFullName] = useState("");
   const [signUpEmail, setSignUpEmail] = useState("");
   const [signUpPassword, setSignUpPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [signUpFieldErrors, setSignUpFieldErrors] = useState<AuthFieldErrors>({});
-  const [signUpSuccess, setSignUpSuccess] = useState<string | null>(null);
   const [isSigningUp, setIsSigningUp] = useState(false);
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSignInError(null);
-    setSignUpSuccess(null);
 
     const fieldErrors = validateSignInInput({
       email: signInEmail,
@@ -156,27 +154,18 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     setIsSigningIn(true);
 
     try {
-      const res = await fetch("/api/auth/signin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: signInEmail,
-          password: signInPassword,
-        }),
+      const { error } = await authClient.signIn.email({
+        email: signInEmail.trim(),
+        password: signInPassword,
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        if (data.fieldErrors) {
-          setSignInFieldErrors(data.fieldErrors);
-        } else {
-          setSignInError(data.error || "Sign in failed.");
-        }
+      if (error) {
+        setSignInError(error.message || "Invalid email or password.");
         return;
       }
 
-      router.push("/");
+      router.push("/dashboard");
+      router.refresh();
     } catch {
       setSignInError("Network error. Please try again.");
     } finally {
@@ -189,6 +178,7 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     setSignUpError(null);
 
     const fieldErrors = validateSignUpInput({
+      name: signUpFullName,
       email: signUpEmail,
       password: signUpPassword,
       confirmPassword: repeatPassword,
@@ -199,34 +189,19 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     setIsSigningUp(true);
 
     try {
-      const res = await fetch("/api/auth/signup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: signUpEmail,
-          password: signUpPassword,
-          confirmPassword: repeatPassword,
-        }),
+      const { error } = await authClient.signUp.email({
+        name: signUpFullName.trim(),
+        email: signUpEmail.trim(),
+        password: signUpPassword,
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        if (data.fieldErrors) {
-          setSignUpFieldErrors(data.fieldErrors);
-        } else {
-          setSignUpError(data.error || "Sign up failed.");
-        }
+      if (error) {
+        setSignUpError(error.message || "Unable to create your account.");
         return;
       }
 
-      // Switch to Sign In panel (or use router.push("/dashboard") once session/cookies are added)
-      setSignUpSuccess("Account created. Log in with your new credentials.");
-      setSignUpEmail("");
-      setSignUpPassword("");
-      setRepeatPassword("");
-      setIsSignUp(false);
-      window.history.pushState(null, "", "/signin");
+      router.push("/dashboard");
+      router.refresh();
     } catch {
       setSignUpError("Network error. Please try again.");
     } finally {
@@ -286,7 +261,6 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
                     value={signInEmail}
                     onChange={(e) => {
                       setSignInEmail(e.target.value);
-                      if (signUpSuccess) setSignUpSuccess(null);
                       if (signInError) setSignInError(null);
                       if (signInFieldErrors.email) {
                         setSignInFieldErrors((prev) => ({ ...prev, email: undefined }));
@@ -318,7 +292,6 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
                     value={signInPassword}
                     onChange={(e) => {
                       setSignInPassword(e.target.value);
-                      if (signUpSuccess) setSignUpSuccess(null);
                       if (signInError) setSignInError(null);
                       if (signInFieldErrors.password) {
                         setSignInFieldErrors((prev) => ({ ...prev, password: undefined }));
@@ -336,12 +309,6 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
                   </FieldError>
                 )}
               </Field>
-
-              {signUpSuccess && (
-                <FormSuccessMessage role="status" aria-live="polite">
-                  {signUpSuccess}
-                </FormSuccessMessage>
-              )}
 
               {signInError && (
                 <FormErrorMessage role="alert" aria-live="assertive">
@@ -410,10 +377,41 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
               <Field>
                 <InputGroup>
                   <IconSlot>
-                    <SVGIcon name="email" height="21.5" width="17.2" />
+                    <SVGIcon name="user" height="19" width="19" />
                   </IconSlot>
                   <Input
                     ref={signUpFirstInputRef}
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    value={signUpFullName}
+                    onChange={(e) => {
+                      setSignUpFullName(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.name) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, name: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.name)}
+                    aria-invalid={Boolean(signUpFieldErrors.name)}
+                    aria-describedby={signUpFieldErrors.name ? "signup-name-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.name && (
+                  <FieldError id="signup-name-error" role="alert">
+                    {signUpFieldErrors.name}
+                  </FieldError>
+                )}
+              </Field>
+
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="email" height="21.5" width="17.2" />
+                  </IconSlot>
+                  <Input
                     type="email"
                     name="email"
                     autoComplete="email"

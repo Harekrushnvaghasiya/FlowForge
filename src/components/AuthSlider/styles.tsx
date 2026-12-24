@@ -159,25 +159,13 @@ export const FieldError = styled.span`
   text-align: left;
 `;
 
-export const FormSuccessMessage = styled.div`
-  color: #15803d;
-  background-color: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-  width: 100%;
-`;
-
 export const IconSlot = styled.span`
   position: absolute;
   left: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #9ca3af;
+  color: var(--text-icon-muted, #adb0cd);
   pointer-events: none;
 `;
 
@@ -190,7 +178,7 @@ export const Input = styled.input<{ $hasError?: boolean }>`
   border: 1px solid ${({ $hasError }) => ($hasError ? "#f87171" : "#e5e7eb")};
   border-radius: 8px;
   outline: none;
-  background-color: #ffffff;
+  background-color: var(--bg-secondary, #ffffff);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 
   &::placeholder {
