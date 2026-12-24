@@ -8,6 +8,11 @@ import { authClient } from "@/lib/auth-client";
 import SVGIcon from "@/assets/icons/SVGIcon";
 import { signInData, signUpData } from "@/helpers/raw";
 import {
+  validateSignInInput,
+  validateSignUpInput,
+  type AuthFieldErrors,
+} from "@/helpers/authValidation";
+import {
   AuthContainer,
   LeftBgImage,
   RightBgImage,
@@ -16,9 +21,11 @@ import {
   FormContent,
   Title,
   Form,
+  Field,
   InputGroup,
   IconSlot,
   Input,
+  FieldError,
   FormErrorMessage,
   ForgotPassword,
   Divider,
@@ -36,7 +43,6 @@ import { BUTTON_VARIANTS } from "@/global/constant";
 
 export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const [isSignUp, setIsSignUp] = useState(
     initialMode === "signup" || (typeof window !== "undefined" && window.location.pathname.includes("signup"))
@@ -46,6 +52,7 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   const signInFirstInputRef = useRef<HTMLInputElement>(null);
   const signUpFirstInputRef = useRef<HTMLInputElement>(null);
   const isInitialMount = useRef(true);
+  const router = useRouter();
 
   // Shift focus to the active form's first input to maintain keyboard & screen-reader context
   useEffect(() => {
@@ -63,21 +70,25 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     return () => clearTimeout(timer);
   }, [isSignUp]);
 
+  // Keep document metadata in sync with the active form
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = isSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        "content",
+        isSignUp
+          ? "Sign up to your FlowForge account"
+          : "Log in to your FlowForge account"
+      );
+    }
+  }, [isSignUp]);
+
   // Sync state if user clicks browser back/forward buttons
   useEffect(() => {
     const handlePopState = () => {
-      const isTargetSignUp = window.location.pathname.includes("signup");
-      setIsSignUp(isTargetSignUp);
-      if (typeof document !== "undefined") {
-        document.title = isTargetSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
-        const metaDesc = document.querySelector('meta[name="description"]');
-        if (metaDesc) {
-          metaDesc.setAttribute(
-            "content",
-            isTargetSignUp ? "Sign up to your FlowForge account" : "Log in to your FlowForge account"
-          );
-        }
-      }
+      setIsSignUp(window.location.pathname.includes("signup"));
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -104,18 +115,10 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     e.preventDefault();
     const isTargetSignUp = target === "signup";
     setIsSignUp(isTargetSignUp);
-
-    // Dynamically update document title and description
-    if (typeof document !== "undefined") {
-      document.title = isTargetSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) {
-        metaDesc.setAttribute(
-          "content",
-          isTargetSignUp ? "Sign up to your FlowForge account" : "Log in to your FlowForge account"
-        );
-      }
-    }
+    setSignInError(null);
+    setSignInFieldErrors({});
+    setSignUpError(null);
+    setSignUpFieldErrors({});
 
     // Update URL smoothly without unmounting the slider or interrupting the CSS animation
     window.history.pushState(null, "", href);
@@ -124,6 +127,9 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   // Sign In form state
   const [signInEmail, setSignInEmail] = useState("");
   const [signInPassword, setSignInPassword] = useState("");
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [signInFieldErrors, setSignInFieldErrors] = useState<AuthFieldErrors>({});
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   // Sign Up form state
   const [signUpFullName, setSignUpFullName] = useState("");
@@ -131,84 +137,77 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   const [signUpPassword, setSignUpPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
   const [signUpError, setSignUpError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [signInError, setSignInError] = useState<string | null>(null);
+  const [signUpFieldErrors, setSignUpFieldErrors] = useState<AuthFieldErrors>({});
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
-  
-const handleSignInSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSignInError(null);
 
-  setSignInError(null);
-  setIsSubmitting(true);
-
-  try {
-    const { error } = await authClient.signIn.email({
-      email: signInEmail.trim(),
+    const fieldErrors = validateSignInInput({
+      email: signInEmail,
       password: signInPassword,
     });
+    setSignInFieldErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
 
-    if (error) {
-      setSignInError(error.message || "Invalid email or password.");
-      return;
+    setIsSigningIn(true);
+
+    try {
+      const { error } = await authClient.signIn.email({
+        email: signInEmail.trim(),
+        password: signInPassword,
+      });
+
+      if (error) {
+        setSignInError(error.message || "Invalid email or password.");
+        return;
+      }
+
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setSignInError("Network error. Please try again.");
+    } finally {
+      setIsSigningIn(false);
     }
+  };
 
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSignUpError(null);
 
-    router.push("/dashboard");
-    router.refresh();
-  } catch (error) {
-    console.error("Login error:", error);
-    const msg = error instanceof Error ? error.message : "Something went wrong. Please try again.";
-    setSignInError(msg || "Something went wrong. Please try again.");
-  } finally {
-    setIsSubmitting(false);
-  }
-};
-
-
-  
-const handleSignUpSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-
-  // Check that both passwords match
-  if (signUpPassword !== repeatPassword) {
-    setSignUpError("Passwords do not match. Please try again.");
-    return;
-  }
-
-  // Basic password length validation
-  if (signUpPassword.length < 8) {
-    setSignUpError("Password must contain at least 8 characters.");
-    return;
-  }
-
-  setSignUpError(null);
-  setIsSubmitting(true);
-
-  try {
-    const { error } = await authClient.signUp.email({
-      name: signUpFullName.trim(),
-      email: signUpEmail.trim(),
+    const fieldErrors = validateSignUpInput({
+      name: signUpFullName,
+      email: signUpEmail,
       password: signUpPassword,
+      confirmPassword: repeatPassword,
     });
+    setSignUpFieldErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
 
-    if (error) {
-      setSignUpError(error.message || "Unable to create your account.");
-      return;
+    setIsSigningUp(true);
+
+    try {
+      const { error } = await authClient.signUp.email({
+        name: signUpFullName.trim(),
+        email: signUpEmail.trim(),
+        password: signUpPassword,
+      });
+
+      if (error) {
+        setSignUpError(error.message || "Unable to create your account.");
+        return;
+      }
+
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setSignUpError("Network error. Please try again.");
+    } finally {
+      setIsSigningUp(false);
     }
-
-
-    // Better Auth normally signs the user in after successful signup.
-    router.push("/dashboard");
-    router.refresh();
-  } catch (error) {
-    console.error("Signup error:", error);
-    const msg = error instanceof Error ? error.message : "Something went wrong. Please try again.";
-    setSignUpError(msg || "Something went wrong. Please try again.");
-  } finally {
-    setIsSubmitting(false);
-  }
-};
-
+  };
 
   return (
     <AuthContainer>
@@ -247,46 +246,83 @@ const handleSignUpSubmit = async (e: React.FormEvent) => {
           {/* LOG IN FORM */}
           <FormContent $isActive={!isSignUp}>
             <Title>{signInData.title}</Title>
-            <Form onSubmit={handleSignInSubmit}>
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="email" height="21.5" width="17.2" />
-                </IconSlot>
-                <Input
-                  ref={signInFirstInputRef}
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="Your mail"
-                  value={signInEmail}
-                  onChange={(e) => setSignInEmail(e.target.value)}
-                  required
-                />
-              </InputGroup>
+            <Form onSubmit={handleSignInSubmit} noValidate>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="email" height="21.5" width="17.2" />
+                  </IconSlot>
+                  <Input
+                    ref={signInFirstInputRef}
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="Your mail"
+                    value={signInEmail}
+                    onChange={(e) => {
+                      setSignInEmail(e.target.value);
+                      if (signInError) setSignInError(null);
+                      if (signInFieldErrors.email) {
+                        setSignInFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signInFieldErrors.email)}
+                    aria-invalid={Boolean(signInFieldErrors.email)}
+                    aria-describedby={signInFieldErrors.email ? "signin-email-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signInFieldErrors.email && (
+                  <FieldError id="signin-email-error" role="alert">
+                    {signInFieldErrors.email}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  placeholder="password"
-                  value={signInPassword}
-                  onChange={(e) => setSignInPassword(e.target.value)}
-                  required
-                />
-              </InputGroup>
-              
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="password"
+                    autoComplete="current-password"
+                    placeholder="password"
+                    value={signInPassword}
+                    onChange={(e) => {
+                      setSignInPassword(e.target.value);
+                      if (signInError) setSignInError(null);
+                      if (signInFieldErrors.password) {
+                        setSignInFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signInFieldErrors.password)}
+                    aria-invalid={Boolean(signInFieldErrors.password)}
+                    aria-describedby={signInFieldErrors.password ? "signin-password-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signInFieldErrors.password && (
+                  <FieldError id="signin-password-error" role="alert">
+                    {signInFieldErrors.password}
+                  </FieldError>
+                )}
+              </Field>
+
               {signInError && (
                 <FormErrorMessage role="alert" aria-live="assertive">
                   {signInError}
                 </FormErrorMessage>
               )}
 
-              <Button type="submit" variant={BUTTON_VARIANTS.PRIMARY} fullWidth disabled={isSubmitting}>
-                {isSubmitting ? "Please wait..." : signInData.submitButtonText}
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANTS.PRIMARY}
+                fullWidth
+                isLoading={isSigningIn}
+              >
+                {signInData.submitButtonText}
               </Button>
 
               {signInData.forgotPasswordText && (
@@ -337,78 +373,136 @@ const handleSignUpSubmit = async (e: React.FormEvent) => {
           {/* SIGN UP FORM */}
           <FormContent $isActive={isSignUp}>
             <Title>{signUpData.title}</Title>
-            <Form onSubmit={handleSignUpSubmit}>
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="user" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  ref={signUpFirstInputRef}
-                  type="text"
-                  name="name"
-                  autoComplete="name"
-                  placeholder="Your full name"
-                  value={signUpFullName}
-                  onChange={(e) => {
-                    setSignUpFullName(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="email" height="21.5" width="17.2" />
-                </IconSlot>
-                <Input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="Your email"
-                  value={signUpEmail}
-                  onChange={(e) => {
-                    setSignUpEmail(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+            <Form onSubmit={handleSignUpSubmit} noValidate>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="user" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    ref={signUpFirstInputRef}
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    value={signUpFullName}
+                    onChange={(e) => {
+                      setSignUpFullName(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.name) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, name: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.name)}
+                    aria-invalid={Boolean(signUpFieldErrors.name)}
+                    aria-describedby={signUpFieldErrors.name ? "signup-name-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.name && (
+                  <FieldError id="signup-name-error" role="alert">
+                    {signUpFieldErrors.name}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="password"
-                  autoComplete="new-password"
-                  placeholder="Password"
-                  value={signUpPassword}
-                  onChange={(e) => {
-                    setSignUpPassword(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="email" height="21.5" width="17.2" />
+                  </IconSlot>
+                  <Input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="Your email"
+                    value={signUpEmail}
+                    onChange={(e) => {
+                      setSignUpEmail(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.email) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.email)}
+                    aria-invalid={Boolean(signUpFieldErrors.email)}
+                    aria-describedby={signUpFieldErrors.email ? "signup-email-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.email && (
+                  <FieldError id="signup-email-error" role="alert">
+                    {signUpFieldErrors.email}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  placeholder="Repeat Password"
-                  value={repeatPassword}
-                  onChange={(e) => {
-                    setRepeatPassword(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="password"
+                    autoComplete="new-password"
+                    placeholder="Password"
+                    value={signUpPassword}
+                    onChange={(e) => {
+                      setSignUpPassword(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.password) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.password)}
+                    aria-invalid={Boolean(signUpFieldErrors.password)}
+                    aria-describedby={signUpFieldErrors.password ? "signup-password-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.password && (
+                  <FieldError id="signup-password-error" role="alert">
+                    {signUpFieldErrors.password}
+                  </FieldError>
+                )}
+              </Field>
+
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    placeholder="Repeat Password"
+                    value={repeatPassword}
+                    onChange={(e) => {
+                      setRepeatPassword(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.confirmPassword) {
+                        setSignUpFieldErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: undefined,
+                        }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.confirmPassword)}
+                    aria-invalid={Boolean(signUpFieldErrors.confirmPassword)}
+                    aria-describedby={
+                      signUpFieldErrors.confirmPassword ? "signup-confirm-password-error" : undefined
+                    }
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.confirmPassword && (
+                  <FieldError id="signup-confirm-password-error" role="alert">
+                    {signUpFieldErrors.confirmPassword}
+                  </FieldError>
+                )}
+              </Field>
 
               {signUpError && (
                 <FormErrorMessage role="alert" aria-live="assertive">
@@ -416,8 +510,13 @@ const handleSignUpSubmit = async (e: React.FormEvent) => {
                 </FormErrorMessage>
               )}
 
-              <Button type="submit" variant={BUTTON_VARIANTS.PRIMARY} fullWidth disabled={isSubmitting}>
-                {isSubmitting ? "Creating account..." : signUpData.submitButtonText}
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANTS.PRIMARY}
+                fullWidth
+                isLoading={isSigningUp}
+              >
+                {signUpData.submitButtonText}
               </Button>
 
               <Divider>

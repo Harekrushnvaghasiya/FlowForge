@@ -17,10 +17,10 @@
     "better-auth": "^1.7.15",
     "css": "^3.0.0",
     "dotenv": "^18.0.9",
-    "next": "16.4.3",
+    "next": "16.5.3",
     "pg": "^8.23.1",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "styled-components": "^6.6.0"
   },
   "devDependencies": {
@@ -28,14 +28,18 @@
     "@types/bcryptjs": "^3.0.0",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.3",
     "prisma": "7",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
   },
-  "packageManager": "yarn@1.22.22"
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
 }

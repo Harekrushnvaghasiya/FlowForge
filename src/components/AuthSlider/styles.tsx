@@ -138,11 +138,25 @@ export const Form = styled.form`
   width: 100%;
 `;
 
+export const Field = styled.div`
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+`;
+
 export const InputGroup = styled.div`
   position: relative;
   width: 100%;
   display: flex;
   align-items: center;
+`;
+
+export const FieldError = styled.span`
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
 `;
 
 export const IconSlot = styled.span`
@@ -155,13 +169,13 @@ export const IconSlot = styled.span`
   pointer-events: none;
 `;
 
-export const Input = styled.input`
+export const Input = styled.input<{ $hasError?: boolean }>`
   width: 100%;
   height: 46px;
   padding: 0 16px 0 42px;
   font-size: 14px;
   color: #111827;
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${({ $hasError }) => ($hasError ? "#f87171" : "#e5e7eb")};
   border-radius: 8px;
   outline: none;
   background-color: var(--bg-secondary, #ffffff);
@@ -172,8 +186,10 @@ export const Input = styled.input`
   }
 
   &:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    border-color: ${({ $hasError }) => ($hasError ? "#dc2626" : "#2563eb")};
+    box-shadow: 0 0 0 3px
+      ${({ $hasError }) =>
+        $hasError ? "rgba(220, 38, 38, 0.12)" : "rgba(37, 99, 235, 0.12)"};
   }
 `;
 
