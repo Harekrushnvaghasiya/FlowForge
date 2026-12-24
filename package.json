@@ -13,6 +13,7 @@
     "@better-auth/prisma-adapter": "^1.7.15",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "7",
+    "bcryptjs": "^3.0.3",
     "better-auth": "^1.7.15",
     "css": "^3.0.0",
     "dotenv": "^18.0.9",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@types/bcryptjs": "^3.0.0",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
