@@ -3,9 +3,14 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import SVGIcon from "@/assets/icons/SVGIcon";
 import { signInData, signUpData } from "@/helpers/raw";
+import {
+  validateSignInInput,
+  validateSignUpInput,
+  type AuthFieldErrors,
+} from "@/helpers/authValidation";
 import {
   AuthContainer,
   LeftBgImage,
@@ -15,10 +20,13 @@ import {
   FormContent,
   Title,
   Form,
+  Field,
   InputGroup,
   IconSlot,
   Input,
+  FieldError,
   FormErrorMessage,
+  FormSuccessMessage,
   ForgotPassword,
   Divider,
   SocialRow,
@@ -44,6 +52,7 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   const signInFirstInputRef = useRef<HTMLInputElement>(null);
   const signUpFirstInputRef = useRef<HTMLInputElement>(null);
   const isInitialMount = useRef(true);
+  const router = useRouter();
 
   // Shift focus to the active form's first input to maintain keyboard & screen-reader context
   useEffect(() => {
@@ -61,21 +70,25 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     return () => clearTimeout(timer);
   }, [isSignUp]);
 
+  // Keep document metadata in sync with the active form
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = isSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        "content",
+        isSignUp
+          ? "Sign up to your FlowForge account"
+          : "Log in to your FlowForge account"
+      );
+    }
+  }, [isSignUp]);
+
   // Sync state if user clicks browser back/forward buttons
   useEffect(() => {
     const handlePopState = () => {
-      const isTargetSignUp = window.location.pathname.includes("signup");
-      setIsSignUp(isTargetSignUp);
-      if (typeof document !== "undefined") {
-        document.title = isTargetSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
-        const metaDesc = document.querySelector('meta[name="description"]');
-        if (metaDesc) {
-          metaDesc.setAttribute(
-            "content",
-            isTargetSignUp ? "Sign up to your FlowForge account" : "Log in to your FlowForge account"
-          );
-        }
-      }
+      setIsSignUp(window.location.pathname.includes("signup"));
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -102,18 +115,11 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
     e.preventDefault();
     const isTargetSignUp = target === "signup";
     setIsSignUp(isTargetSignUp);
-
-    // Dynamically update document title and description
-    if (typeof document !== "undefined") {
-      document.title = isTargetSignUp ? "Sign Up - FlowForge" : "Log In - FlowForge";
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) {
-        metaDesc.setAttribute(
-          "content",
-          isTargetSignUp ? "Sign up to your FlowForge account" : "Log in to your FlowForge account"
-        );
-      }
-    }
+    setSignInError(null);
+    setSignInFieldErrors({});
+    setSignUpError(null);
+    setSignUpFieldErrors({});
+    if (isTargetSignUp) setSignUpSuccess(null);
 
     // Update URL smoothly without unmounting the slider or interrupting the CSS animation
     window.history.pushState(null, "", href);
@@ -122,26 +128,110 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
   // Sign In form state
   const [signInEmail, setSignInEmail] = useState("");
   const [signInPassword, setSignInPassword] = useState("");
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [signInFieldErrors, setSignInFieldErrors] = useState<AuthFieldErrors>({});
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   // Sign Up form state
   const [signUpEmail, setSignUpEmail] = useState("");
   const [signUpPassword, setSignUpPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
   const [signUpError, setSignUpError] = useState<string | null>(null);
+  const [signUpFieldErrors, setSignUpFieldErrors] = useState<AuthFieldErrors>({});
+  const [signUpSuccess, setSignUpSuccess] = useState<string | null>(null);
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
-  const handleSignInSubmit = (e: React.FormEvent) => {
+  const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: call the sign-in API
+    setSignInError(null);
+    setSignUpSuccess(null);
+
+    const fieldErrors = validateSignInInput({
+      email: signInEmail,
+      password: signInPassword,
+    });
+    setSignInFieldErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
+
+    setIsSigningIn(true);
+
+    try {
+      const res = await fetch("/api/auth/signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: signInEmail,
+          password: signInPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.fieldErrors) {
+          setSignInFieldErrors(data.fieldErrors);
+        } else {
+          setSignInError(data.error || "Sign in failed.");
+        }
+        return;
+      }
+
+      router.push("/");
+    } catch {
+      setSignInError("Network error. Please try again.");
+    } finally {
+      setIsSigningIn(false);
+    }
   };
 
-  const handleSignUpSubmit = (e: React.FormEvent) => {
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (signUpPassword !== repeatPassword) {
-      setSignUpError("Passwords do not match. Please try again.");
-      return;
-    }
     setSignUpError(null);
-    // TODO: call the sign-up API
+
+    const fieldErrors = validateSignUpInput({
+      email: signUpEmail,
+      password: signUpPassword,
+      confirmPassword: repeatPassword,
+    });
+    setSignUpFieldErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
+
+    setIsSigningUp(true);
+
+    try {
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: signUpEmail,
+          password: signUpPassword,
+          confirmPassword: repeatPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.fieldErrors) {
+          setSignUpFieldErrors(data.fieldErrors);
+        } else {
+          setSignUpError(data.error || "Sign up failed.");
+        }
+        return;
+      }
+
+      // Switch to Sign In panel (or use router.push("/dashboard") once session/cookies are added)
+      setSignUpSuccess("Account created. Log in with your new credentials.");
+      setSignUpEmail("");
+      setSignUpPassword("");
+      setRepeatPassword("");
+      setIsSignUp(false);
+      window.history.pushState(null, "", "/signin");
+    } catch {
+      setSignUpError("Network error. Please try again.");
+    } finally {
+      setIsSigningUp(false);
+    }
   };
 
   return (
@@ -181,39 +271,90 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
           {/* LOG IN FORM */}
           <FormContent $isActive={!isSignUp}>
             <Title>{signInData.title}</Title>
-            <Form onSubmit={handleSignInSubmit}>
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="email" height="21.5" width="17.2" />
-                </IconSlot>
-                <Input
-                  ref={signInFirstInputRef}
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="Your mail"
-                  value={signInEmail}
-                  onChange={(e) => setSignInEmail(e.target.value)}
-                  required
-                />
-              </InputGroup>
+            <Form onSubmit={handleSignInSubmit} noValidate>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="email" height="21.5" width="17.2" />
+                  </IconSlot>
+                  <Input
+                    ref={signInFirstInputRef}
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="Your mail"
+                    value={signInEmail}
+                    onChange={(e) => {
+                      setSignInEmail(e.target.value);
+                      if (signUpSuccess) setSignUpSuccess(null);
+                      if (signInError) setSignInError(null);
+                      if (signInFieldErrors.email) {
+                        setSignInFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signInFieldErrors.email)}
+                    aria-invalid={Boolean(signInFieldErrors.email)}
+                    aria-describedby={signInFieldErrors.email ? "signin-email-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signInFieldErrors.email && (
+                  <FieldError id="signin-email-error" role="alert">
+                    {signInFieldErrors.email}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  placeholder="password"
-                  value={signInPassword}
-                  onChange={(e) => setSignInPassword(e.target.value)}
-                  required
-                />
-              </InputGroup>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="password"
+                    autoComplete="current-password"
+                    placeholder="password"
+                    value={signInPassword}
+                    onChange={(e) => {
+                      setSignInPassword(e.target.value);
+                      if (signUpSuccess) setSignUpSuccess(null);
+                      if (signInError) setSignInError(null);
+                      if (signInFieldErrors.password) {
+                        setSignInFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signInFieldErrors.password)}
+                    aria-invalid={Boolean(signInFieldErrors.password)}
+                    aria-describedby={signInFieldErrors.password ? "signin-password-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signInFieldErrors.password && (
+                  <FieldError id="signin-password-error" role="alert">
+                    {signInFieldErrors.password}
+                  </FieldError>
+                )}
+              </Field>
 
-              <Button type="submit" variant={BUTTON_VARIANTS.PRIMARY} fullWidth>
+              {signUpSuccess && (
+                <FormSuccessMessage role="status" aria-live="polite">
+                  {signUpSuccess}
+                </FormSuccessMessage>
+              )}
+
+              {signInError && (
+                <FormErrorMessage role="alert" aria-live="assertive">
+                  {signInError}
+                </FormErrorMessage>
+              )}
+
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANTS.PRIMARY}
+                fullWidth
+                isLoading={isSigningIn}
+              >
                 {signInData.submitButtonText}
               </Button>
 
@@ -265,61 +406,105 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
           {/* SIGN UP FORM */}
           <FormContent $isActive={isSignUp}>
             <Title>{signUpData.title}</Title>
-            <Form onSubmit={handleSignUpSubmit}>
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="email" height="21.5" width="17.2" />
-                </IconSlot>
-                <Input
-                  ref={signUpFirstInputRef}
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="Your email"
-                  value={signUpEmail}
-                  onChange={(e) => {
-                    setSignUpEmail(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+            <Form onSubmit={handleSignUpSubmit} noValidate>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="email" height="21.5" width="17.2" />
+                  </IconSlot>
+                  <Input
+                    ref={signUpFirstInputRef}
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="Your email"
+                    value={signUpEmail}
+                    onChange={(e) => {
+                      setSignUpEmail(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.email) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.email)}
+                    aria-invalid={Boolean(signUpFieldErrors.email)}
+                    aria-describedby={signUpFieldErrors.email ? "signup-email-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.email && (
+                  <FieldError id="signup-email-error" role="alert">
+                    {signUpFieldErrors.email}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="password"
-                  autoComplete="new-password"
-                  placeholder="Password"
-                  value={signUpPassword}
-                  onChange={(e) => {
-                    setSignUpPassword(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="password"
+                    autoComplete="new-password"
+                    placeholder="Password"
+                    value={signUpPassword}
+                    onChange={(e) => {
+                      setSignUpPassword(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.password) {
+                        setSignUpFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.password)}
+                    aria-invalid={Boolean(signUpFieldErrors.password)}
+                    aria-describedby={signUpFieldErrors.password ? "signup-password-error" : undefined}
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.password && (
+                  <FieldError id="signup-password-error" role="alert">
+                    {signUpFieldErrors.password}
+                  </FieldError>
+                )}
+              </Field>
 
-              <InputGroup>
-                <IconSlot>
-                  <SVGIcon name="key" height="19" width="19" />
-                </IconSlot>
-                <Input
-                  type="password"
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  placeholder="Repeat Password"
-                  value={repeatPassword}
-                  onChange={(e) => {
-                    setRepeatPassword(e.target.value);
-                    if (signUpError) setSignUpError(null);
-                  }}
-                  required
-                />
-              </InputGroup>
+              <Field>
+                <InputGroup>
+                  <IconSlot>
+                    <SVGIcon name="key" height="19" width="19" />
+                  </IconSlot>
+                  <Input
+                    type="password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    placeholder="Repeat Password"
+                    value={repeatPassword}
+                    onChange={(e) => {
+                      setRepeatPassword(e.target.value);
+                      if (signUpError) setSignUpError(null);
+                      if (signUpFieldErrors.confirmPassword) {
+                        setSignUpFieldErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: undefined,
+                        }));
+                      }
+                    }}
+                    $hasError={Boolean(signUpFieldErrors.confirmPassword)}
+                    aria-invalid={Boolean(signUpFieldErrors.confirmPassword)}
+                    aria-describedby={
+                      signUpFieldErrors.confirmPassword ? "signup-confirm-password-error" : undefined
+                    }
+                    required
+                  />
+                </InputGroup>
+                {signUpFieldErrors.confirmPassword && (
+                  <FieldError id="signup-confirm-password-error" role="alert">
+                    {signUpFieldErrors.confirmPassword}
+                  </FieldError>
+                )}
+              </Field>
 
               {signUpError && (
                 <FormErrorMessage role="alert" aria-live="assertive">
@@ -327,7 +512,12 @@ export default function AuthSlider({ initialMode = "signin" }: AuthSliderProps) 
                 </FormErrorMessage>
               )}
 
-              <Button type="submit" variant={BUTTON_VARIANTS.PRIMARY} fullWidth>
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANTS.PRIMARY}
+                fullWidth
+                isLoading={isSigningUp}
+              >
                 {signUpData.submitButtonText}
               </Button>
 
