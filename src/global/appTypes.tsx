@@ -24,12 +24,19 @@ export interface HomeHeroButtons {
   secondary: ActionButton;
 }
 
+export interface HomeFeatureItem {
+  tag: string;
+  title: string;
+  description: string;
+}
+
 export interface HomeHeroData {
   badge: HomeHeroBadge;
   title: HomeHeroTitle;
   description: string;
   buttons: HomeHeroButtons;
-  techStack: string[];
+  highlights: string[];
+  features: HomeFeatureItem[];
 }
 
 export interface HomeHeroSectionProps {

@@ -3,33 +3,52 @@ import { HomeHeroData, AuthPageData } from "@/global/appTypes";
 
 export const homeHeroData: HomeHeroData = {
   badge: {
-    highlight: "Full-Stack Application",
-    text: "Next.js & TypeScript",
+    highlight: "FlowForge Workspace",
+    text: "Personal Activity & Profile Hub",
   },
   title: {
-    prefix: "Welcome to ",
-    highlight: "FlowForge",
+    prefix: "Organize your work, ",
+    highlight: "stay in flow.",
   },
   description:
-    "A modern full-stack web application platform engineered with Next.js App Router, TypeScript, and a standardized design token system.",
+    "Your individual workspace to track daily milestones, customize your profile and avatar, and keep your preferences synced across every session.",
   buttons: {
     primary: {
-      label: "Explore Architecture",
-      href: "#features",
+      label: "Start Free Workspace",
+      href: "/signup",
     },
     secondary: {
-      label: "Next.js Documentation →",
-      href: "https://nextjs.org/docs",
-      isExternal: true,
+      label: "Explore Features",
+      href: "#features",
+      isExternal: false,
     },
   },
-  techStack: [
-    "Next.js 16",
-    "React 19",
-    "TypeScript",
-    "Yarn",
-    "Turbopack",
-    "Design Tokens",
+  highlights: [
+    "Personalized Dashboard",
+    "Real-Time Activity Feed",
+    "Light & Dark Themes",
+    "Custom Avatar & Bio",
+    "Session Synced",
+  ],
+  features: [
+    {
+      tag: "Activity",
+      title: "Personal Activity Feed",
+      description:
+        "Log workspace notes, automation milestones, and security updates with instant PostgreSQL persistence.",
+    },
+    {
+      tag: "Identity",
+      title: "Custom Profile & Avatar",
+      description:
+        "Upload a profile photo, set your role and timezone, and tailor your workspace bio to match your focus.",
+    },
+    {
+      tag: "Preferences",
+      title: "Light & Dark Workspace",
+      description:
+        "Switch between warm ivory and charcoal dark mode, compact layout, and notification preferences per account.",
+    },
   ],
 };
 

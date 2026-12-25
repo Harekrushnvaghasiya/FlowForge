@@ -12,15 +12,35 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  emailVerified Boolean   @default(false)
-  image         String?
-  sessions      Session[]
-  accounts      Account[]
+  id                 String        @id @default(cuid())
+  name               String?
+  email              String        @unique
+  role               String?
+  timezone           String?
+  bio                String?
+  theme              String        @default("light")
+  emailNotifications Boolean       @default(true)
+  weeklyDigest       Boolean       @default(false)
+  compactMode        Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  emailVerified      Boolean       @default(false)
+  image              String?
+  sessions           Session[]
+  accounts           Account[]
+  activities         ActivityLog[]
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  category  String   @default("workspace")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("activity_log")
 }
 
 model Session {
